@@ -3,13 +3,14 @@ extern crate alloc;
 
 use crate::config::Config;
 use crate::error::Error;
-use crate::led::{Led, Status};
+use crate::led::Status;
 use crate::peripherals::Peripherals;
 use crate::runtime::Runtime;
 use alloc::vec;
 use embassy_time::{Duration, Instant, Timer};
 use esp_hal::gpio::Level;
 use esp_hal::peripherals::WIFI;
+use esp_hal::rmt::TxChannelCreator;
 use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
 use log::{error, info};
 
@@ -25,23 +26,22 @@ pub mod sensor;
 pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
     info!("run - start");
 
-    let mut led = Led::new(peripherals.rmt, peripherals.gpio).unwrap();
-    led.show_status(Status::Working).await.unwrap();
+    let led_updater = led::start_task(runtime.spawner, peripherals.rmt, peripherals.gpio).unwrap();
+    led_updater.send(Status::Working).await;
 
     let config = Config::new();
 
     match try_run(runtime, peripherals.wifi, &config).await {
         Ok(()) => {
             info!("run - success");
-            led.show_status(Status::Success).await.unwrap();
-            Timer::after(Duration::from_secs(2)).await
+            led_updater.send(Status::Success).await;
         }
         Err(error) => {
             error!("run - error: {}", error);
-            led.show_status(Status::Error).await.unwrap();
-            Timer::after(Duration::from_secs(2)).await
+            led_updater.send(Status::Error).await;
         }
     }
+    Timer::after(Duration::from_secs(2)).await;
 
     info!("run - going to sleep");
     let mut low_power = LowPower::new(peripherals.low_power);

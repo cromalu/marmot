@@ -12,7 +12,6 @@ use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
 use esp_hal::gpio::Pin;
 use esp_hal::timer::timg::TimerGroup;
-
 extern crate alloc;
 
 // This creates a default app-descriptor required by the esp-idf bootloader.
@@ -59,7 +58,8 @@ async fn main(spawner: Spawner) -> ! {
         peripherals.WIFI,
         peripherals.LPWR,
         peripherals.RMT,
-        peripherals.GPIO23.degrade(),
+        peripherals.GPIO8.degrade(),
+        peripherals.GPIO6.degrade(),
     );
     marmot::run(&runtime, peripherals).await
 }

@@ -1,4 +1,5 @@
 use embassy_executor::SpawnError;
+use esp_hal::rmt;
 use esp_hal::rmt::ConfigError;
 use thiserror::Error;
 
@@ -14,8 +15,12 @@ pub enum Error {
     HttpRequestError(#[from] reqwless::Error),
     #[error("Http response error")]
     HttpResponseError(u16),
-    #[error("Sensor error")]
-    SensorError(#[from] SensorError),
+    #[error("Rmt config error")]
+    RmtConfigError(#[from] ConfigError),
+    #[error("Rmt transmission error")]
+    RmtTransmissionError(#[from] rmt::Error),
+    #[error("Acquisition timeout error")]
+    AcquisitionTimeoutError(),
 }
 
 
@@ -23,10 +28,9 @@ pub enum Error {
 pub enum SensorError {
     #[error("Rmt config error")]
     RmtConfigError(#[from] ConfigError),
-    #[error("One wire error")]
-    OneWireError(#[from] esp_hal_rmt_onewire::Error),
-    #[error("Acquisition timeout error")]
-    AcquisitionTimeoutError(),
+    //#[error("One wire error")]
+    //OneWireError(#[from] esp_hal_rmt_onewire::Error),
+
 }
 
 #[derive(Error, Debug)]

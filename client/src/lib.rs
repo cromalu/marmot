@@ -2,39 +2,56 @@
 extern crate alloc;
 
 use crate::config::Config;
+use crate::ds18b20::Ds18b20;
 use crate::error::Error;
 use crate::led::Status;
+use crate::network::Request;
 use crate::peripherals::Peripherals;
 use crate::runtime::Runtime;
-use alloc::vec;
-use embassy_time::{Duration, Instant, Timer};
-use esp_hal::gpio::Level;
+use alloc::{format};
+use embassy_time::{Duration, Timer};
+use esp_hal::Async;
+use esp_hal::gpio::AnyPin;
 use esp_hal::peripherals::WIFI;
-use esp_hal::rmt::TxChannelCreator;
+use esp_hal::rmt::{Rmt, RxChannelCreator, TxChannelCreator};
 use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
+use esp_hal::time::Rate;
 use log::{error, info};
 use static_cell::StaticCell;
-use crate::network::Request;
 
 mod config;
+pub mod ds18b20;
 mod error;
 mod led;
 mod network;
+pub mod one_wire;
 pub mod peripherals;
 pub mod runtime;
-pub mod sensor;
 
 /// Client's main logic runs here
 pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
     info!("run - start");
 
-    let led_updater = led::start_task(runtime.spawner, peripherals.rmt, peripherals.gpio).unwrap();
+    let rmt = Rmt::new(peripherals.rmt, Rate::from_mhz(80))
+        .unwrap()
+        .into_async();
+
+    let led_updater = led::start_task(runtime.spawner, rmt.channel0, peripherals.led_gpio).unwrap();
     led_updater.send(Status::Working).await;
 
     static CONFIG: StaticCell<Config> = StaticCell::new();
     let config = CONFIG.init(Config::new());
 
-    match try_run(runtime, peripherals.wifi, config).await {
+    match try_run(
+        runtime,
+        rmt.channel1,
+        rmt.channel3,
+        peripherals.wifi,
+        peripherals.ds18b20_gpio,
+        config,
+    )
+    .await
+    {
         Ok(()) => {
             info!("run - success");
             led_updater.send(Status::Success).await;
@@ -53,24 +70,25 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
     low_power.sleep_deep(RtcSleepConfig::deep());
 }
 
-pub async fn try_run(
+pub async fn try_run<Tx: TxChannelCreator<'static, Async>, Rx: RxChannelCreator<'static, Async>>(
     runtime: &Runtime,
+    ds18b20_tx: Tx,
+    ds18b20_rx: Rx,
     wifi_peripheral: WIFI<'static>,
+    ds18b20_gpio: AnyPin<'static>,
     config: &'static Config,
 ) -> Result<(), Error> {
-    let network_controller = network::start_task(runtime.spawner, &config.wifi, wifi_peripheral)?;
-    network_controller.ensure_ready().await?;
 
-    // TODO turn on activity led
-    // TODO run data acquisition from sensor
-    // TODO post data to remote server
-    network_controller
-        .send_request(Request {
-            config: config.http.clone(),
-            data: vec![0x31, 0x32, 0x33, 0x34],
-        })
-        .await?;
-    // TODO turn off activity led
-    // TODO enforce timeout
+    let mut ds18b20 = Ds18b20::new(ds18b20_tx, ds18b20_rx, ds18b20_gpio)?;
+    let temperature = ds18b20.read_temperature().await?;
+
+  //let network_controller = network::start_task(runtime.spawner, &config.wifi, wifi_peripheral)?;
+  //network_controller.ensure_ready().await?;
+  //network_controller
+  //    .send_request(Request {
+  //        config: config.http.clone(),
+  //        data: format!("{{temperature:{}}}",18).into_bytes(),
+  //    })
+  //    .await?;
     Ok(())
 }

@@ -9,7 +9,7 @@ use embassy_time::{Duration, Timer};
 use esp_hal::Async;
 use esp_hal::gpio::AnyPin;
 use esp_hal::peripherals::RMT;
-use esp_hal::rmt::Rmt;
+use esp_hal::rmt::{ChannelCreator, Rmt};
 use esp_hal::time::Rate;
 use esp_hal_smartled::{RmtSmartLeds, buffer_size, color_order};
 
@@ -42,13 +42,12 @@ pub enum Status {
 
 pub fn start_task(
     spawner: Spawner,
-    rmt: RMT<'static>,
+    rmt_channel: ChannelCreator<'static, Async, 0>,
     gpio: AnyPin<'static>,
 ) -> Result<StatusSender, LedError> {
-    let rmt = Rmt::new(rmt, Rate::from_mhz(80))?.into_async();
     let led = RmtSmartLeds::<{ buffer_size::<RGB8>(1) }, _, RGB8, color_order::Grb>::new(
         esp_hal_smartled::WS2812_TIMING,
-        rmt.channel0,
+        rmt_channel,
         gpio,
         Rate::from_mhz(80),
     )

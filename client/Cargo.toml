@@ -1,8 +1,8 @@
 [package]
-edition      = "2024"
-name         = "marmot"
+edition = "2024"
+name = "marmot"
 rust-version = "1.95"
-version      = "0.1.0"
+version = "0.1.0"
 
 [[bin]]
 name = "marmot"
@@ -12,49 +12,48 @@ path = "./src/bin/main.rs"
 esp-hal = { version = "~1.2.2", features = ["esp32c6", "log-04", "unstable"] }
 
 esp-rtos = { version = "0.4.0", features = [
-  "embassy",
-  "esp-alloc",
-  "esp-radio",
-  "esp32c6",
-  "log-04",
+    "embassy",
+    "esp-alloc",
+    "esp-radio",
+    "esp32c6",
+    "log-04",
 ] }
 
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c6", "log-04"] }
-log                    = "0.4.27"
+log = "0.4.27"
 thiserror = { version = "2.0", default-features = false }
 embassy-net = { version = "0.9.1", features = [
-  "dhcpv4",
-  "log",
-  "medium-ethernet",
-  "tcp",
-  "dns",
+    "dhcpv4",
+    "log",
+    "medium-ethernet",
+    "tcp",
+    "dns",
 ] }
 embedded-io = "0.7.1"
 embedded-io-async = "0.7.0"
 esp-alloc = { version = "0.11.0", features = ["esp32c6"] }
 esp-backtrace = { version = "0.20.0", features = [
-  "esp32c6",
-  "panic-handler",
-  "println",
+    "esp32c6",
+    "panic-handler",
+    "println",
 ] }
 esp-println = { version = "0.18.0", features = ["esp32c6", "log-04"] }
 # for more networking protocol support see https://crates.io/crates/edge-net
 embassy-executor = { version = "0.10.0", features = ["log"] }
 embassy-time = { version = "0.5.0", features = ["log"] }
 esp-radio = { version = "1.0.0-beta.0", features = [
-  "esp-alloc",
-  "esp32c6",
-  "log-04",
-  "unstable",
-  "wifi",
+    "esp-alloc",
+    "esp32c6",
+    "log-04",
+    "unstable",
+    "wifi",
 ] }
 reqwless = { version = "0.14", default-features = false, features = ["embedded-tls", "log"] }
 embedded-tls = { version = "0.18", default-features = false, features = ["log"] }
 der = { version = "0.8.0-rc.2", default-features = false, features = ["heapless"] }
 
 critical-section = "1.2.0"
-static_cell      = "2.1.1"
-esp-hal-rmt-onewire = "0.4.0"
+static_cell = "2.1.1"
 fixed = "1.31.0"
 
 embassy-sync = "0.8.0"
@@ -70,6 +69,7 @@ opt-level = "s"
 
 [profile.release]
 codegen-units = 1     # LLVM can perform better optimizations using a single thread
-debug         = 2     # prefer slower builds but better debugging experience
-lto           = 'fat'
-opt-level     = 's'
+debug = 2     # prefer slower builds but better debugging experience
+lto = 'fat'
+opt-level = 's'
+

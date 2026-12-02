@@ -5,7 +5,8 @@ pub struct Peripherals {
     pub wifi: WIFI<'static>,
     pub low_power: LPWR<'static>,
     pub rmt: RMT<'static>,
-    pub gpio: AnyPin<'static>
+    pub led_gpio: AnyPin<'static>,
+    pub ds18b20_gpio: AnyPin<'static>
 }
 
 impl Peripherals {
@@ -13,13 +14,15 @@ impl Peripherals {
         wifi: WIFI<'static>,
         low_power: LPWR<'static>,
         rmt: RMT<'static>,
-        gpio: AnyPin<'static>,
+        led_gpio: AnyPin<'static>,
+        ds18b20_gpio: AnyPin<'static>,
     ) -> Self {
         Self {
             wifi,
             low_power,
             rmt,
-            gpio,
+            led_gpio,
+            ds18b20_gpio
         }
     }
 }

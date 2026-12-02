@@ -13,6 +13,8 @@ use esp_hal::peripherals::WIFI;
 use esp_hal::rmt::TxChannelCreator;
 use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
 use log::{error, info};
+use static_cell::StaticCell;
+use crate::network::Request;
 
 mod config;
 mod error;
@@ -29,9 +31,10 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
     let led_updater = led::start_task(runtime.spawner, peripherals.rmt, peripherals.gpio).unwrap();
     led_updater.send(Status::Working).await;
 
-    let config = Config::new();
+    static CONFIG: StaticCell<Config> = StaticCell::new();
+    let config = CONFIG.init(Config::new());
 
-    match try_run(runtime, peripherals.wifi, &config).await {
+    match try_run(runtime, peripherals.wifi, config).await {
         Ok(()) => {
             info!("run - success");
             led_updater.send(Status::Success).await;
@@ -53,15 +56,19 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
 pub async fn try_run(
     runtime: &Runtime,
     wifi_peripheral: WIFI<'static>,
-    config: &Config,
+    config: &'static Config,
 ) -> Result<(), Error> {
+    let network_controller = network::start_task(runtime.spawner, &config.wifi, wifi_peripheral)?;
+    network_controller.ensure_ready().await?;
+
     // TODO turn on activity led
     // TODO run data acquisition from sensor
     // TODO post data to remote server
-    network::new()
-        .setup(&config.wifi, wifi_peripheral, runtime.spawner)
-        .await?
-        .post_data(&config.http, vec![0x31, 0x32, 0x33, 0x34])
+    network_controller
+        .send_request(Request {
+            config: config.http.clone(),
+            data: vec![0x31, 0x32, 0x33, 0x34],
+        })
         .await?;
     // TODO turn off activity led
     // TODO enforce timeout

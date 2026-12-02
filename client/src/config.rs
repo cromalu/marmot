@@ -12,6 +12,7 @@ pub struct WifiConfig {
     pub psk: String,
 }
 
+#[derive(Clone)]
 pub struct HttpConfig {
     pub domain: String,
     pub end_point: String,

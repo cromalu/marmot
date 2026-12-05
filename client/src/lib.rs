@@ -5,10 +5,10 @@ use crate::config::Config;
 use crate::ds18b20::Ds18b20;
 use crate::error::Error;
 use crate::led::Status;
-use crate::network::Request;
+use crate::network::{Network, Request};
 use crate::peripherals::Peripherals;
 use crate::runtime::Runtime;
-use alloc::{format};
+use alloc::format;
 use embassy_time::{Duration, Timer};
 use esp_hal::Async;
 use esp_hal::gpio::AnyPin;
@@ -79,16 +79,19 @@ pub async fn try_run<Tx: TxChannelCreator<'static, Async>, Rx: RxChannelCreator<
     config: &'static Config,
 ) -> Result<(), Error> {
 
-    let mut ds18b20 = Ds18b20::new(ds18b20_tx, ds18b20_rx, ds18b20_gpio)?;
-    let temperature = ds18b20.read_temperature().await?;
-
-  //let network_controller = network::start_task(runtime.spawner, &config.wifi, wifi_peripheral)?;
-  //network_controller.ensure_ready().await?;
-  //network_controller
-  //    .send_request(Request {
-  //        config: config.http.clone(),
-  //        data: format!("{{temperature:{}}}",18).into_bytes(),
-  //    })
-  //    .await?;
+    let network = Network::new(&config.wifi, wifi_peripheral);
+    let network_controller = network.run(runtime.spawner)?;
+    
+    let ds18b20 = Ds18b20::new(ds18b20_tx, ds18b20_rx, ds18b20_gpio)?;
+    let temperature_receiver = ds18b20.run(runtime.spawner)?;
+    
+    let temperature = temperature_receiver.receive().await?;
+    network_controller.ensure_ready().await?;
+    network_controller
+        .send_request(Request {
+            config: config.http.clone(),
+            data: format!("{{temperature:{}}}", temperature).into_bytes(),
+        })
+        .await?;
     Ok(())
 }

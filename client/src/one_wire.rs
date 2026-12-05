@@ -5,7 +5,7 @@ use esp_hal::gpio::{
     AnyPin, DriveMode, DriveStrength, Flex, InputConfig, Level, OutputConfig, Pull,
 };
 use esp_hal::rmt::{
-    Channel, ChannelCreator, PulseCode, Rx, RxChannelConfig, RxChannelCreator, Tx, TxChannelConfig,
+    Channel, PulseCode, Rx, RxChannelConfig, RxChannelCreator, Tx, TxChannelConfig,
     TxChannelCreator,
 };
 
@@ -198,7 +198,7 @@ impl OneWire {
                 return Ok(code.length2() < 15);
             }
         }
-        
+
         Ok(true)
     }
 }

@@ -1,5 +1,6 @@
 use crate::error::Error;
 use crate::one_wire::OneWire;
+use embassy_executor::{SpawnError, Spawner};
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_sync::channel::{Channel, Receiver, Sender};
 use embassy_time::{Duration, Instant, Timer};
@@ -14,7 +15,11 @@ macro_rules! info {
             ::log::info!("[ds18b20] {}", format_args!($($arg)*))
         };
     }
+type TemperatureChannel = Channel<NoopRawMutex, Result<I12F4, Error>, 1>;
+type TemperatureReceiver = Receiver<'static, NoopRawMutex, Result<I12F4, Error>, 1>;
+type TemperatureSender = Sender<'static, NoopRawMutex, Result<I12F4, Error>, 1>;
 
+static TEMPERATURE_CHANNEL: StaticCell<TemperatureChannel> = StaticCell::new();
 
 pub struct Ds18b20 {
     one_wire: OneWire,
@@ -27,12 +32,16 @@ impl Ds18b20 {
         pin: AnyPin<'static>,
     ) -> Result<Self, Error> {
         let one_wire = OneWire::new(tx_channel_creator, rx_channel_creator, pin)?;
-
         Ok(Self { one_wire })
     }
 
+    pub fn run(self, spawner: Spawner) -> Result<TemperatureReceiver, SpawnError> {
+        let temperature_channel = TEMPERATURE_CHANNEL.init(Channel::new());
+        spawner.spawn(temperature_task(self, temperature_channel.sender())?);
+        Ok(temperature_channel.receiver())
+    }
 
-    pub async fn read_temperature(&mut self) -> Result<I12F4, Error> {
+    async fn read_temperature(&mut self) -> Result<I12F4, Error> {
         info!("Launching temperature acquisition");
 
         // one wire protocol sequence should be:
@@ -87,4 +96,10 @@ impl Ds18b20 {
 
         Ok(temperature)
     }
+}
+#[embassy_executor::task]
+pub async fn temperature_task(mut ds18b20: Ds18b20, temperature_sender: TemperatureSender) {
+    temperature_sender
+        .send(ds18b20.read_temperature().await)
+        .await
 }

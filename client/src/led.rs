@@ -1,6 +1,6 @@
-use crate::error::LedError;
+use crate::error::Error;
 use alloc::vec;
-use embassy_executor::Spawner;
+use embassy_executor::{SpawnError, Spawner};
 use embassy_futures::select::{Either, select};
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_sync::channel::Sender;
@@ -8,8 +8,7 @@ use embassy_sync::channel::{Channel, Receiver};
 use embassy_time::{Duration, Timer};
 use esp_hal::Async;
 use esp_hal::gpio::AnyPin;
-use esp_hal::peripherals::RMT;
-use esp_hal::rmt::{ChannelCreator, Rmt};
+use esp_hal::rmt::ChannelCreator;
 use esp_hal::time::Rate;
 use esp_hal_smartled::{RmtSmartLeds, buffer_size, color_order};
 
@@ -23,14 +22,12 @@ macro_rules! info {
         };
     }
 
-type Led<'a> = RmtSmartLeds<'a, { buffer_size::<RGB8>(1) }, Async, RGB8, color_order::Grb>;
+//type Led<'a> = RmtSmartLeds<'a, { buffer_size::<RGB8>(1) }, Async, RGB8, color_order::Grb>;
 type StatusChannel = Channel<NoopRawMutex, Status, 1>;
 type StatusSender = Sender<'static, NoopRawMutex, Status, 1>;
 type StatusReceiver = Receiver<'static, NoopRawMutex, Status, 1>;
 
-async fn set_color<'a>(led: &mut Led<'a>, color: RGB8) {
-    _ = led.write(brightness([color].into_iter(), 10)).await
-}
+static CHANNEL: StaticCell<StatusChannel> = StaticCell::new();
 
 #[derive(Debug, Clone, Copy)]
 pub enum Status {
@@ -40,28 +37,38 @@ pub enum Status {
     Idle,
 }
 
-pub fn start_task(
-    spawner: Spawner,
-    rmt_channel: ChannelCreator<'static, Async, 0>,
-    gpio: AnyPin<'static>,
-) -> Result<StatusSender, LedError> {
-    let led = RmtSmartLeds::<{ buffer_size::<RGB8>(1) }, _, RGB8, color_order::Grb>::new(
-        esp_hal_smartled::WS2812_TIMING,
-        rmt_channel,
-        gpio,
-        Rate::from_mhz(80),
-    )
-    .map_err(|_| LedError::SmartLedError())?;
+pub struct Led {
+    inner: RmtSmartLeds<'static, { buffer_size::<RGB8>(1) }, Async, RGB8, color_order::Grb>,
+}
 
-    static CHANNEL: StaticCell<StatusChannel> = StaticCell::new();
-    let channel = CHANNEL.init(Channel::new());
+impl Led {
+    pub fn new(
+        rmt_channel: ChannelCreator<'static, Async, 0>,
+        gpio: AnyPin<'static>,
+    ) -> Result<Self, Error> {
+        let led = RmtSmartLeds::<{ buffer_size::<RGB8>(1) }, _, RGB8, color_order::Grb>::new(
+            esp_hal_smartled::WS2812_TIMING,
+            rmt_channel,
+            gpio,
+            Rate::from_mhz(80),
+        )?;
+        Ok(Self { inner: led })
+    }
 
-    spawner.spawn(led_task(led, channel.receiver())?);
-    Ok(channel.sender())
+    pub fn run(self, spawner: Spawner) -> Result<StatusSender, SpawnError> {
+        let channel = CHANNEL.init(Channel::new());
+
+        spawner.spawn(led_task(self, channel.receiver())?);
+        Ok(channel.sender())
+    }
+
+    async fn set_color<'a>(&mut self, color: RGB8) {
+        _ = self.inner.write(brightness([color].into_iter(), 10)).await
+    }
 }
 
 #[embassy_executor::task]
-async fn led_task(mut led: Led<'static>, receiver: StatusReceiver) {
+async fn led_task(mut led: Led, receiver: StatusReceiver) {
     info!("Led task starting");
     let mut status = Status::Idle;
     loop {
@@ -71,7 +78,7 @@ async fn led_task(mut led: Led<'static>, receiver: StatusReceiver) {
                 let blink_duration = Duration::from_millis(100);
                 let blink_colors = vec![WHITE, BLACK];
                 for color in blink_colors.iter().cycle() {
-                    set_color(&mut led, *color).await;
+                    led.set_color(*color).await;
                     if let Either::Second(new_status) =
                         select(Timer::after(blink_duration), receiver.receive()).await
                     {
@@ -81,15 +88,15 @@ async fn led_task(mut led: Led<'static>, receiver: StatusReceiver) {
                 }
             }
             Status::Success => {
-                set_color(&mut led, GREEN).await;
+                led.set_color(GREEN).await;
                 status = receiver.receive().await
             }
             Status::Error => {
-                set_color(&mut led, RED).await;
+                led.set_color(RED).await;
                 status = receiver.receive().await
             }
             Status::Idle => {
-                set_color(&mut led, BLACK).await;
+                led.set_color(BLACK).await;
                 status = receiver.receive().await
             }
         }

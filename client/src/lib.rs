@@ -4,7 +4,7 @@ extern crate alloc;
 use crate::config::Config;
 use crate::ds18b20::Ds18b20;
 use crate::error::Error;
-use crate::led::Status;
+use crate::led::{Led, Status};
 use crate::network::{Network, Request};
 use crate::peripherals::Peripherals;
 use crate::runtime::Runtime;
@@ -35,9 +35,11 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
     let rmt = Rmt::new(peripherals.rmt, Rate::from_mhz(80))
         .unwrap()
         .into_async();
+    
+    let led = Led::new(rmt.channel0, peripherals.led_gpio).unwrap();
+    let led_controller = led.run(runtime.spawner).unwrap();
 
-    let led_updater = led::start_task(runtime.spawner, rmt.channel0, peripherals.led_gpio).unwrap();
-    led_updater.send(Status::Working).await;
+    led_controller.send(Status::Working).await;
 
     static CONFIG: StaticCell<Config> = StaticCell::new();
     let config = CONFIG.init(Config::new());
@@ -54,11 +56,11 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
     {
         Ok(()) => {
             info!("run - success");
-            led_updater.send(Status::Success).await;
+            led_controller.send(Status::Success).await;
         }
         Err(error) => {
             error!("run - error: {}", error);
-            led_updater.send(Status::Error).await;
+            led_controller.send(Status::Error).await;
         }
     }
     Timer::after(Duration::from_secs(2)).await;

@@ -15,6 +15,8 @@ pub enum Error {
     SpawnError(#[from] SpawnError),
     #[error("Http request error")]
     HttpRequestError(#[from] reqwless::Error),
+    #[error("Http timeout error")]
+    HttpTimeoutError(),
     #[error("Http response error")]
     HttpResponseError(u16),
     #[error("Smart led configuration error")]

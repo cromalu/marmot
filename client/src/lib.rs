@@ -35,7 +35,7 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
     let rmt = Rmt::new(peripherals.rmt, Rate::from_mhz(80))
         .unwrap()
         .into_async();
-    
+
     let led = Led::new(rmt.channel0, peripherals.led_gpio).unwrap();
     let led_controller = led.run(runtime.spawner).unwrap();
 
@@ -59,11 +59,15 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
             led_controller.send(Status::Success).await;
         }
         Err(error) => {
-            error!("run - error: {}", error);
+            error!("run - error: {:?}", error);
             led_controller.send(Status::Error).await;
         }
     }
+
     Timer::after(Duration::from_secs(2)).await;
+    led_controller.send(Status::Idle).await;
+    // tempo so that led can get updated before deep sleep
+    Timer::after(Duration::from_millis(200)).await;
 
     info!("run - going to sleep");
     let mut low_power = LowPower::new(peripherals.low_power);
@@ -80,13 +84,12 @@ pub async fn try_run<Tx: TxChannelCreator<'static, Async>, Rx: RxChannelCreator<
     ds18b20_gpio: AnyPin<'static>,
     config: &'static Config,
 ) -> Result<(), Error> {
-
     let network = Network::new(&config.wifi, wifi_peripheral);
     let network_controller = network.run(runtime.spawner)?;
-    
+
     let ds18b20 = Ds18b20::new(ds18b20_tx, ds18b20_rx, ds18b20_gpio)?;
     let temperature_receiver = ds18b20.run(runtime.spawner)?;
-    
+
     let temperature = temperature_receiver.receive().await?;
     network_controller.ensure_ready().await?;
     network_controller

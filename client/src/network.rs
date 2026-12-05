@@ -11,10 +11,9 @@ use embassy_sync::channel::{Channel, Receiver, Sender};
 use embassy_time::{Duration, Timer, WithTimeout};
 use esp_hal::peripherals::WIFI;
 use esp_hal::rng::Rng;
+use esp_radio::wifi::scan::ScanConfig;
 use esp_radio::wifi::sta::StationConfig;
-use esp_radio::wifi::{
-    AuthenticationMethodConfig, Config, Interface, Password, Ssid, WifiController,
-};
+use esp_radio::wifi::{AuthenticationMethodConfig, Config, Interface, Password, PowerSaveMode, Protocols, Ssid, WifiController};
 use reqwless::client::{HttpClient, TlsConfig, TlsVerify};
 use reqwless::request::RequestBuilder;
 use static_cell::StaticCell;
@@ -87,7 +86,6 @@ impl Network {
     }
 
     async fn setup(self, spawner: Spawner) -> Result<ActiveNetwork, Error> {
-        info!("connecting to wifi...");
         let mut wifi_controller = WifiController::new(self.wifi_peripheral, Default::default())?;
         let station_config = Config::Station(
             StationConfig::default()
@@ -97,7 +95,57 @@ impl Network {
                 ))),
         );
         wifi_controller.set_config(&station_config)?;
-        wifi_controller.connect_async().await?;
+        wifi_controller.set_protocols(Protocols::default())?;
+        wifi_controller.set_max_tx_power(60)?;
+        wifi_controller.set_power_saving(PowerSaveMode::None)?;
+
+        const MAX_RETRY_NUMBER: u32 = 5;
+        const RETRY_DELAY: Duration = Duration::from_secs(3);
+
+        let mut scan_retry_number = 0;
+        loop {
+            if scan_retry_number == MAX_RETRY_NUMBER {
+                return Err(Error::SsidNotFoundError());
+            }
+            info!("scanning SSIDs...");
+            let access_points = wifi_controller.scan_async(&ScanConfig::default()).await?;
+            if access_points
+                .iter()
+                .map(|ap|
+                         {
+                             info!("scanned SSID: {:?}",  ap.ssid.as_str());
+                             ap.ssid.as_str()
+                         }
+                    )
+                .any(|ssid| ssid == self.wifi_config.ssid.as_str())
+            {
+                info!("SSID found");
+                break;
+            } else {
+                scan_retry_number += 1;
+                Timer::after(RETRY_DELAY).await;
+            }
+        }
+
+        let mut connect_retry_number = 0;
+        loop {
+            info!("connecting to wifi...");
+            match wifi_controller.connect_async().await {
+                Ok(_) => {
+                    info!("connected to wifi");
+                    break;
+                }
+                Err(e) => {
+                    info!("connection failed: {}", e);
+                    if connect_retry_number == MAX_RETRY_NUMBER {
+                        return Err(Error::from(e));
+                    } else {
+                        connect_retry_number += 1;
+                        Timer::after(RETRY_DELAY).await;
+                    }
+                }
+            }
+        }
         let config = embassy_net::Config::dhcpv4(Default::default());
         let interface = Interface::station();
 

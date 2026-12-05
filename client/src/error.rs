@@ -9,6 +9,8 @@ pub enum Error {
     WifiSetupError(#[from] esp_radio::wifi::WifiError),
     #[error("Wifi connection error")]
     WifiConnectionError(#[from] esp_radio::wifi::ConnectionError),
+    #[error("Ssid not found error")]
+    SsidNotFoundError(),
     #[error("Spawn error")]
     SpawnError(#[from] SpawnError),
     #[error("Http request error")]

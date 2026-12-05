@@ -1,5 +1,5 @@
 use alloc::string::{String, ToString};
-use esp_hal::time::Duration;
+use embassy_time::Duration;
 use reqwless::request::Method;
 
 pub struct Config {
@@ -18,6 +18,7 @@ pub struct HttpConfig {
     pub end_point: String,
     pub port: u32,
     pub method: Method,
+    pub timeout: Duration,
 }
 
 
@@ -34,6 +35,7 @@ impl Config {
                 end_point: String::new(),
                 port: 443,
                 method: Method::POST,
+                timeout: Duration::from_secs(10)
             },
 
         }

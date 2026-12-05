@@ -8,6 +8,7 @@ use embassy_net::tcp::client::{TcpClient, TcpClientState};
 use embassy_net::{Runner, Stack};
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_sync::channel::{Channel, Receiver, Sender};
+use embassy_time::{Duration, Timer, WithTimeout};
 use esp_hal::peripherals::WIFI;
 use esp_hal::rng::Rng;
 use esp_radio::wifi::sta::StationConfig;
@@ -126,7 +127,7 @@ impl Network {
 }
 
 impl ActiveNetwork {
-    pub async fn post_data(&self, http_config: HttpConfig, data: Vec<u8>) -> Result<(), Error> {
+    pub async fn post_data(&self, http_config: &HttpConfig, data: Vec<u8>) -> Result<(), Error> {
         info!("posting data...");
         // Allocates buffers for 1 connection with 1024-byte TX and 1024-byte RX buffers (2 KB total)
         let client_state: TcpClientState<1, 1024, 1024> = TcpClientState::new();
@@ -197,8 +198,14 @@ async fn network_task(
             setup_sender.send(Ok(())).await;
             let request = request_receiver.receive().await;
             info!("New request to send");
-            let res = active_network.post_data(request.config, request.data).await;
-            response_sender.send(res).await;
+            match active_network
+                .post_data(&request.config, request.data)
+                .with_timeout(request.config.timeout)
+                .await
+            {
+                Ok(res) => response_sender.send(res).await,
+                Err(_) => response_sender.send(Err(Error::HttpTimeoutError())).await,
+            }
         }
     }
 }

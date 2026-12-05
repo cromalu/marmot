@@ -88,7 +88,6 @@ impl Network {
     }
 
     async fn setup(self, spawner: Spawner) -> Result<ActiveNetwork, Error> {
-        info!("connecting to wifi...");
         let mut wifi_controller = WifiController::new(self.wifi_peripheral, Default::default())?;
         let station_config = Config::Station(
             StationConfig::default()
@@ -99,11 +98,12 @@ impl Network {
         );
         wifi_controller.set_config(&station_config)?;
 
-        const MAX_SCAN_RETRY_NUMBER: u32 = 5;
-        const SCAN_RETRY_DELAY: Duration = Duration::from_millis(3);
+        const MAX_RETRY_NUMBER: u32 = 5;
+        const RETRY_DELAY: Duration = Duration::from_millis(3);
+
         let mut scan_retry_number = 0;
         loop {
-            if scan_retry_number == MAX_SCAN_RETRY_NUMBER {
+            if scan_retry_number == MAX_RETRY_NUMBER {
                 return Err(Error::SsidNotFoundError());
             }
             info!("scanning SSIDs...");
@@ -117,11 +117,28 @@ impl Network {
                 break;
             } else {
                 scan_retry_number += 1;
+                Timer::after(RETRY_DELAY).await;
             }
-            Timer::after(SCAN_RETRY_DELAY).await;
         }
 
-        wifi_controller.connect_async().await?;
+        let mut connect_retry_number = 0;
+        loop {
+            info!("connecting to wifi...");
+            match wifi_controller.connect_async().await {
+                Ok(_) => {
+                    info!("connected to wifi");
+                    break;
+                }
+                Err(e) => {
+                    if connect_retry_number == MAX_RETRY_NUMBER {
+                        return Err(Error::from(e));
+                    } else {
+                        connect_retry_number += 1;
+                        Timer::after(RETRY_DELAY).await;
+                    }
+                }
+            }
+        }
         let config = embassy_net::Config::dhcpv4(Default::default());
         let interface = Interface::station();
 

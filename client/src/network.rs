@@ -11,6 +11,7 @@ use embassy_sync::channel::{Channel, Receiver, Sender};
 use embassy_time::{Duration, Timer, WithTimeout};
 use esp_hal::peripherals::WIFI;
 use esp_hal::rng::Rng;
+use esp_radio::wifi::scan::ScanConfig;
 use esp_radio::wifi::sta::StationConfig;
 use esp_radio::wifi::{
     AuthenticationMethodConfig, Config, Interface, Password, Ssid, WifiController,
@@ -97,6 +98,29 @@ impl Network {
                 ))),
         );
         wifi_controller.set_config(&station_config)?;
+
+        const MAX_SCAN_RETRY_NUMBER: u32 = 5;
+        const SCAN_RETRY_DELAY: Duration = Duration::from_millis(3);
+        let mut scan_retry_number = 0;
+        loop {
+            if scan_retry_number == MAX_SCAN_RETRY_NUMBER {
+                return Err(Error::SsidNotFoundError());
+            }
+            info!("scanning SSIDs...");
+            let access_points = wifi_controller.scan_async(&ScanConfig::default()).await?;
+            if access_points
+                .iter()
+                .map(|ap| ap.ssid.as_str())
+                .any(|ssid| ssid == self.wifi_config.ssid.as_str())
+            {
+                info!("SSID found");
+                break;
+            } else {
+                scan_retry_number += 1;
+            }
+            Timer::after(SCAN_RETRY_DELAY).await;
+        }
+
         wifi_controller.connect_async().await?;
         let config = embassy_net::Config::dhcpv4(Default::default());
         let interface = Interface::station();

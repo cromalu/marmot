@@ -190,6 +190,12 @@ impl ActiveNetwork {
 
         Ok(())
     }
+
+    pub async fn disconnect(mut self) -> Result<(), Error> {
+        info!("disconnecting...");
+        self._controller.disconnect_async().await?;
+        Ok(())
+    }
 }
 
 impl NetworkController {
@@ -230,6 +236,7 @@ async fn network_task(
                 Ok(res) => response_sender.send(res).await,
                 Err(_) => response_sender.send(Err(Error::HttpTimeoutError())).await,
             }
+            _ = active_network.disconnect().await;
         }
     }
 }

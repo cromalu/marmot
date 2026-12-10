@@ -3,6 +3,7 @@ use embassy_time::Duration;
 use reqwless::request::Method;
 
 pub struct Config {
+    pub global_timeout: Duration,
     pub sleep_duration: Duration,
     pub wifi: WifiConfig,
     pub http: HttpConfig,
@@ -25,6 +26,7 @@ pub struct HttpConfig {
 impl Config {
     pub fn new() -> Config {
         Config {
+            global_timeout: Duration::from_secs(60),
             sleep_duration: Duration::from_secs(10),
             wifi: WifiConfig {
                 ssid: String::new(),

@@ -9,7 +9,7 @@ use crate::network::{Network, Request};
 use crate::peripherals::Peripherals;
 use crate::runtime::Runtime;
 use alloc::format;
-use embassy_time::{Duration, Timer};
+use embassy_time::{Duration, Timer, WithTimeout};
 use esp_hal::Async;
 use esp_hal::gpio::AnyPin;
 use esp_hal::peripherals::WIFI;
@@ -52,16 +52,24 @@ pub async fn run(runtime: &Runtime, peripherals: Peripherals) -> ! {
         peripherals.ds18b20_gpio,
         config,
     )
+    .with_timeout(config.global_timeout)
     .await
     {
-        Ok(()) => {
-            info!("run - success");
-            led_controller.send(Status::Success).await;
-        }
-        Err(error) => {
-            error!("run - error: {:?}", error);
+        Err(_) => {
+            error!("run - global timeout error");
             led_controller.send(Status::Error).await;
         }
+
+        Ok(res) => match res {
+            Ok(()) => {
+                info!("run - success");
+                led_controller.send(Status::Success).await;
+            }
+            Err(error) => {
+                error!("run - error: {:?}", error);
+                led_controller.send(Status::Error).await;
+            }
+        },
     }
 
     Timer::after(Duration::from_secs(2)).await;

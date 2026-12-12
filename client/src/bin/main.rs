@@ -55,6 +55,8 @@ async fn main(spawner: Spawner) -> ! {
     let _gpio30 = peripherals.GPIO30;
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 65536);
+    // 2. Add an extra 64 KB from standard internal SRAM
+    esp_alloc::heap_allocator!(size: 64 * 1024);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);

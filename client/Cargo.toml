@@ -36,6 +36,7 @@ esp-backtrace = { version = "0.20.0", features = [
     "esp32c6",
     "panic-handler",
     "println",
+    "custom-halt",
 ] }
 esp-println = { version = "0.18.0", features = ["esp32c6", "log-04"] }
 # for more networking protocol support see https://crates.io/crates/edge-net

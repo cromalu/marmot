@@ -18,6 +18,12 @@ extern crate alloc;
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
+#[unsafe(no_mangle)]
+pub extern "C" fn custom_halt() -> ! {
+    // Trigger a full chip software reset
+    esp_hal::system::software_reset();
+}
+
 #[allow(
     clippy::large_stack_frames,
     reason = "it's not unusual to allocate larger buffers etc. in main"
